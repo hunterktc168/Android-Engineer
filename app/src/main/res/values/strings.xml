@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">GateLine</string>
+    <string name="sign_in_with_google">Sign in with Google</string>
+    <string name="auth_tagline">Five-gate engineering discipline from ideation to live handoff.</string>
+    <string name="auth_subtitle">Sync deliverables, audit gates, and share handoffs with your team.</string>
+    <string name="nav_pipeline">Pipeline</string>
+    <string name="nav_join">Join</string>
+    <string name="nav_account">Account</string>
+    <string name="new_project">New Project</string>
+    <string name="join_project">Join Project</string>
+    <string name="handoff">Handoff</string>
+    <string name="invite_team">Invite</string>
+    <string name="advance_gate">Advance Gate</string>
+    <string name="complete_project">Complete Gate 5</string>
+    <string name="run_gate_audit">Audit Gate</string>
+</resources>

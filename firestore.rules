@@ -1,0 +1,340 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidMemberList(members) {
+      return members is list &&
+             members.size() >= 1 &&
+             members.size() <= 20 &&
+             members[0] is string;
+    }
+
+    function isValidProject(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.projectType in ['app', 'villa', 'startup', 'custom'] &&
+             data.location is string && data.location.size() >= 1 && data.location.size() <= 120 &&
+             data.budget is string && data.budget.size() >= 1 && data.budget.size() <= 60 &&
+             data.timeline is string && data.timeline.size() >= 1 && data.timeline.size() <= 60 &&
+             data.builder is string && data.builder.size() >= 1 && data.builder.size() <= 80 &&
+             data.currentGate is int && data.currentGate >= 1 && data.currentGate <= 5 &&
+             data.status in ['active', 'paused', 'completed'] &&
+             data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             isValidMemberList(data.memberUids) &&
+             data.ownerId in data.memberUids &&
+             data.memberNames is map && data.memberNames.size() <= 20 &&
+             (!('lastInviteCode' in data) || (data.lastInviteCode is string && isValidId(data.lastInviteCode))) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidGate(data) {
+      return data.projectId is string && isValidId(data.projectId) &&
+             data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.gateIndex is int && data.gateIndex >= 1 && data.gateIndex <= 5 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 60 &&
+             data.exitRule is string && data.exitRule.size() >= 1 && data.exitRule.size() <= 200 &&
+             data.deliverables is list && data.deliverables.size() <= 15 &&
+             (data.deliverables.size() == 0 || data.deliverables[0] is map) &&
+             isValidMemberList(data.memberUids) &&
+             data.ownerId in data.memberUids &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidLog(data) {
+      return data.projectId is string && isValidId(data.projectId) &&
+             data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.gateIndex is int && data.gateIndex >= 1 && data.gateIndex <= 5 &&
+             data.kind in ['decision', 'assumption', 'question', 'change'] &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.detail is string && data.detail.size() <= 1500 &&
+             data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+             isValidMemberList(data.memberUids) &&
+             data.ownerId in data.memberUids &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidHandoff(data) {
+      return data.projectId is string && isValidId(data.projectId) &&
+             data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.gateIndex is int && data.gateIndex >= 1 && data.gateIndex <= 5 &&
+             data.summaryText is string && data.summaryText.size() >= 1 && data.summaryText.size() <= 4000 &&
+             data.nextAction is string && data.nextAction.size() >= 1 && data.nextAction.size() <= 300 &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 80 &&
+             isValidMemberList(data.memberUids) &&
+             data.ownerId in data.memberUids &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidInvite(data) {
+      return data.projectId is string && isValidId(data.projectId) &&
+             data.projectName is string && data.projectName.size() >= 1 && data.projectName.size() <= 80 &&
+             data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.active is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /projects/{projectId} {
+      allow get: if isSignedIn() && isValidId(projectId) && request.auth.uid in existing().memberUids;
+      allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(projectId) &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().memberUids.size() == 1 &&
+                       request.auth.uid in incoming().memberUids &&
+                       incoming().currentGate == 1 &&
+                       incoming().status == 'active' &&
+                       incoming().keys().hasAll([
+                         'name', 'projectType', 'location', 'budget', 'timeline', 'builder',
+                         'currentGate', 'status', 'ownerId', 'memberUids', 'memberNames',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'name', 'projectType', 'location', 'budget', 'timeline', 'builder',
+                         'currentGate', 'status', 'ownerId', 'memberUids', 'memberNames',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidProject(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(projectId) &&
+                       isValidProject(incoming()) &&
+                       existing().status != 'completed' &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().projectType == existing().projectType &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Action 1: Owner edits intake/metadata or gate/status
+                         (
+                           request.auth.uid == existing().ownerId &&
+                           incoming().memberUids == existing().memberUids &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'name', 'location', 'budget', 'timeline', 'builder',
+                             'currentGate', 'status', 'updatedAt'
+                           ])
+                         ) ||
+                         // Action 2: Collaborator advances gate or updates status
+                         (
+                           request.auth.uid in existing().memberUids &&
+                           incoming().memberUids == existing().memberUids &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'currentGate', 'status', 'updatedAt'
+                           ])
+                         ) ||
+                         // Action 3: New teammate joins using an active invite code
+                         (
+                           !(request.auth.uid in existing().memberUids) &&
+                           incoming().memberUids.hasAll(existing().memberUids) &&
+                           incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+                           request.auth.uid in incoming().memberUids &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'memberUids', 'memberNames', 'lastInviteCode', 'updatedAt'
+                           ]) &&
+                           incoming().memberNames.diff(existing().memberNames).affectedKeys().hasOnly([request.auth.uid]) &&
+                           'lastInviteCode' in incoming() &&
+                           isValidId(incoming().lastInviteCode) &&
+                           exists(/databases/$(database)/documents/invites/$(incoming().lastInviteCode)) &&
+                           get(/databases/$(database)/documents/invites/$(incoming().lastInviteCode)).data.projectId == projectId &&
+                           get(/databases/$(database)/documents/invites/$(incoming().lastInviteCode)).data.active == true
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidId(projectId) && request.auth.uid == existing().ownerId;
+
+      match /gates/{gateId} {
+        allow get: if isSignedIn() && isValidId(projectId) && isValidId(gateId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(projectId) &&
+                         isValidId(gateId) &&
+                         incoming().projectId == projectId &&
+                         incoming().ownerId == request.auth.uid &&
+                         incoming().memberUids.size() == 1 &&
+                         request.auth.uid in incoming().memberUids &&
+                         incoming().keys().hasAll([
+                           'projectId', 'ownerId', 'gateIndex', 'title', 'exitRule',
+                           'deliverables', 'memberUids', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'projectId', 'ownerId', 'gateIndex', 'title', 'exitRule',
+                           'deliverables', 'memberUids', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidGate(incoming()) &&
+                         getAfter(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid;
+
+        allow update: if isSignedIn() &&
+                         isValidId(projectId) &&
+                         isValidId(gateId) &&
+                         isValidGate(incoming()) &&
+                         incoming().projectId == existing().projectId &&
+                         incoming().ownerId == existing().ownerId &&
+                         incoming().gateIndex == existing().gateIndex &&
+                         incoming().createdAt == existing().createdAt && (
+                           // Action 1: Member updates deliverables checklist or notes
+                           (
+                             request.auth.uid in existing().memberUids &&
+                             incoming().memberUids == existing().memberUids &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['deliverables', 'updatedAt'])
+                           ) ||
+                           // Action 2: Teammate joining project syncs membership onto deterministic gate doc
+                           (
+                             !(request.auth.uid in existing().memberUids) &&
+                             incoming().memberUids.hasAll(existing().memberUids) &&
+                             incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+                             request.auth.uid in incoming().memberUids &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) &&
+                             request.auth.uid in getAfter(/databases/$(database)/documents/projects/$(projectId)).data.memberUids
+                           )
+                         );
+
+        allow delete: if isSignedIn() && isValidId(projectId) && isValidId(gateId) && request.auth.uid == existing().ownerId;
+      }
+
+      match /logs/{logId} {
+        allow get: if isSignedIn() && isValidId(projectId) && isValidId(logId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(projectId) &&
+                         isValidId(logId) &&
+                         incoming().projectId == projectId &&
+                         incoming().authorUid == request.auth.uid &&
+                         request.auth.uid in incoming().memberUids &&
+                         incoming().keys().hasAll([
+                           'projectId', 'ownerId', 'gateIndex', 'kind', 'title', 'detail',
+                           'authorUid', 'authorName', 'memberUids', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'projectId', 'ownerId', 'gateIndex', 'kind', 'title', 'detail',
+                           'authorUid', 'authorName', 'memberUids', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidLog(incoming()) &&
+                         exists(/databases/$(database)/documents/projects/$(projectId)) &&
+                         incoming().ownerId == get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId &&
+                         request.auth.uid in get(/databases/$(database)/documents/projects/$(projectId)).data.memberUids;
+
+        allow update: if isSignedIn() &&
+                         isValidId(projectId) &&
+                         isValidId(logId) &&
+                         isValidLog(incoming()) &&
+                         incoming().projectId == existing().projectId &&
+                         incoming().ownerId == existing().ownerId &&
+                         incoming().authorUid == existing().authorUid &&
+                         incoming().createdAt == existing().createdAt && (
+                           // Action 1: Author or owner edits log content
+                           (
+                             (request.auth.uid == existing().authorUid || request.auth.uid == existing().ownerId) &&
+                             request.auth.uid in existing().memberUids &&
+                             incoming().memberUids == existing().memberUids &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['kind', 'title', 'detail', 'updatedAt'])
+                           ) ||
+                           // Action 2: Project member syncs memberUids from parent project
+                           (
+                             request.auth.uid in existing().memberUids &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) &&
+                             incoming().memberUids == get(/databases/$(database)/documents/projects/$(projectId)).data.memberUids
+                           )
+                         );
+
+        allow delete: if isSignedIn() && isValidId(projectId) && isValidId(logId) && (
+          request.auth.uid == existing().authorUid || request.auth.uid == existing().ownerId
+        );
+      }
+
+      match /handoffs/{handoffId} {
+        allow get: if isSignedIn() && isValidId(projectId) && isValidId(handoffId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(projectId) &&
+                         isValidId(handoffId) &&
+                         incoming().projectId == projectId &&
+                         incoming().createdByUid == request.auth.uid &&
+                         request.auth.uid in incoming().memberUids &&
+                         incoming().keys().hasAll([
+                           'projectId', 'ownerId', 'gateIndex', 'summaryText', 'nextAction',
+                           'createdByUid', 'createdByName', 'memberUids', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'projectId', 'ownerId', 'gateIndex', 'summaryText', 'nextAction',
+                           'createdByUid', 'createdByName', 'memberUids', 'createdAt'
+                         ]) &&
+                         isValidHandoff(incoming()) &&
+                         exists(/databases/$(database)/documents/projects/$(projectId)) &&
+                         incoming().ownerId == get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId &&
+                         request.auth.uid in get(/databases/$(database)/documents/projects/$(projectId)).data.memberUids;
+
+        allow update: if isSignedIn() &&
+                         isValidId(projectId) &&
+                         isValidId(handoffId) &&
+                         isValidHandoff(incoming()) &&
+                         incoming().projectId == existing().projectId &&
+                         incoming().ownerId == existing().ownerId &&
+                         incoming().createdByUid == existing().createdByUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         request.auth.uid in existing().memberUids &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['memberUids']) &&
+                         incoming().memberUids == get(/databases/$(database)/documents/projects/$(projectId)).data.memberUids;
+
+        allow delete: if isSignedIn() && isValidId(projectId) && isValidId(handoffId) && request.auth.uid == existing().ownerId;
+      }
+    }
+
+    match /invites/{inviteCode} {
+      allow get: if isSignedIn() && isValidId(inviteCode);
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(inviteCode) &&
+                       inviteCode.size() >= 6 &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'projectId', 'projectName', 'ownerId', 'active', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'projectId', 'projectName', 'ownerId', 'active', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidInvite(incoming()) &&
+                       exists(/databases/$(database)/documents/projects/$(incoming().projectId)) &&
+                       get(/databases/$(database)/documents/projects/$(incoming().projectId)).data.ownerId == request.auth.uid;
+
+      allow update: if isSignedIn() &&
+                       isValidId(inviteCode) &&
+                       isValidInvite(incoming()) &&
+                       existing().ownerId == request.auth.uid &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().projectId == existing().projectId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['active', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(inviteCode) && existing().ownerId == request.auth.uid;
+    }
+  }
+}

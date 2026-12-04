@@ -1,0 +1,168 @@
+{
+  "entities": {
+    "Project": {
+      "title": "Project",
+      "description": "A five-gate pipeline project shared by a team of collaborators.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Short project title (1-80 chars)" },
+        "projectType": { "type": "string", "enum": ["app", "villa", "startup", "custom"] },
+        "location": { "type": "string", "description": "Site or target market" },
+        "budget": { "type": "string", "description": "Capital limit or target budget" },
+        "timeline": { "type": "string", "description": "Target launch or completion window" },
+        "builder": { "type": "string", "description": "Who builds it (solo, internal team, contractors)" },
+        "currentGate": { "type": "integer", "description": "Active gate index 1..5" },
+        "status": { "type": "string", "enum": ["active", "paused", "completed"] },
+        "ownerId": { "type": "string", "description": "Creator Firebase Auth UID" },
+        "memberUids": { "type": "array", "description": "Authorized member UIDs (max 20)" },
+        "memberNames": { "type": "object", "description": "Map of UID to display name" },
+        "lastInviteCode": { "type": "string", "description": "Optional invite code used to join" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": [
+        "name",
+        "projectType",
+        "location",
+        "budget",
+        "timeline",
+        "builder",
+        "currentGate",
+        "status",
+        "ownerId",
+        "memberUids",
+        "memberNames",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Gate": {
+      "title": "Gate",
+      "description": "One of the five sequential gates (gate_1 through gate_5) for a project.",
+      "type": "object",
+      "properties": {
+        "projectId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "gateIndex": { "type": "integer", "description": "1..5" },
+        "title": { "type": "string" },
+        "exitRule": { "type": "string" },
+        "deliverables": { "type": "array", "description": "Bounded list of deliverable maps (max 15)" },
+        "memberUids": { "type": "array", "description": "Denormalized project memberUids (max 20)" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "projectId",
+        "ownerId",
+        "gateIndex",
+        "title",
+        "exitRule",
+        "deliverables",
+        "memberUids",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProjectLog": {
+      "title": "ProjectLog",
+      "description": "Recorded decision, assumption, open question, or change rebuild entry.",
+      "type": "object",
+      "properties": {
+        "projectId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "gateIndex": { "type": "integer" },
+        "kind": { "type": "string", "enum": ["decision", "assumption", "question", "change"] },
+        "title": { "type": "string" },
+        "detail": { "type": "string" },
+        "authorUid": { "type": "string" },
+        "authorName": { "type": "string" },
+        "memberUids": { "type": "array", "description": "Denormalized project memberUids (max 20)" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "projectId",
+        "ownerId",
+        "gateIndex",
+        "kind",
+        "title",
+        "detail",
+        "authorUid",
+        "authorName",
+        "memberUids",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "HandoffSnapshot": {
+      "title": "HandoffSnapshot",
+      "description": "Archived PROJECT STATE handoff block for a project.",
+      "type": "object",
+      "properties": {
+        "projectId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "gateIndex": { "type": "integer" },
+        "summaryText": { "type": "string" },
+        "nextAction": { "type": "string" },
+        "createdByUid": { "type": "string" },
+        "createdByName": { "type": "string" },
+        "memberUids": { "type": "array", "description": "Denormalized project memberUids (max 20)" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "projectId",
+        "ownerId",
+        "gateIndex",
+        "summaryText",
+        "nextAction",
+        "createdByUid",
+        "createdByName",
+        "memberUids",
+        "createdAt"
+      ]
+    },
+    "Invite": {
+      "title": "Invite",
+      "description": "Revocable 8-character invite code allowing teammates to join a project.",
+      "type": "object",
+      "properties": {
+        "projectId": { "type": "string" },
+        "projectName": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "projectId",
+        "projectName",
+        "ownerId",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "Top-level collaborative pipeline projects."
+    },
+    "/projects/{projectId}/gates/{gateId}": {
+      "schema": { "$ref": "#/entities/Gate" },
+      "description": "Five deterministic gate documents (gate_1..gate_5) per project."
+    },
+    "/projects/{projectId}/logs/{logId}": {
+      "schema": { "$ref": "#/entities/ProjectLog" },
+      "description": "Decisions, assumptions, open questions, and change rebuild logs."
+    },
+    "/projects/{projectId}/handoffs/{handoffId}": {
+      "schema": { "$ref": "#/entities/HandoffSnapshot" },
+      "description": "Timestamped PROJECT STATE handoff snapshots."
+    },
+    "/invites/{inviteCode}": {
+      "schema": { "$ref": "#/entities/Invite" },
+      "description": "Direct-lookup project invite codes (list disabled)."
+    }
+  }
+}
